@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spine">
+<meta name="theme-color" content="#1C1B19">
+<title>Spine — Movement Routine</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+
+@font-face {
+  font-family: 'system-mono';
+  src: local('SF Mono'), local('Menlo');
+}
+
+:root{
+  --ink: #1C1B19;
+  --ink-2: #242220;
+  --ink-3: #2E2B27;
+  --parchment: #EDE8DF;
+  --parchment-dim: #B5AFA3;
+  --clay: #C46A4A;
+  --clay-dim: #8C4B34;
+  --sage: #7A8B73;
+  --sage-dim: #56624F;
+  --rule: #3A3733;
+}
+
+*{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html,body{ margin:0; padding:0; }
+body{
+  background: var(--ink);
+  color: var(--parchment);
+  font-family: -apple-system, 'SF Pro Text', Helvetica, Arial, sans-serif;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  user-select: none;
+}
+
+.mono{
+  font-family: 'SF Mono', 'Menlo', 'Courier New', monospace;
+  letter-spacing: 0.02em;
+}
+
+button{
+  font-family: inherit;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+}
+
+input, textarea{
+  font-family: inherit;
+  background: var(--ink-3);
+  border: 1px solid var(--rule);
+  color: var(--parchment);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+input:focus, textarea:focus, button:focus-visible{
+  outline: 2px solid var(--clay);
+  outline-offset: 1px;
+}
+
+/* ===== App shell ===== */
+#app{
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.topbar{
+  display:flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: env(safe-area-inset-top,20px) 20px 14px 20px;
+  padding-top: calc(env(safe-area-inset-top,0px) + 20px);
+}
+.topbar .wordmark{
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--parchment-dim);
+}
+.topbar .clock{
+  font-size: 13px;
+  color: var(--parchment-dim);
+}
+
+.view{ flex: 1; display:none; padding: 0 20px 100px 20px; }
+.view.active{ display:block; }
+
+/* ===== Day rail (signature element) ===== */
+.rail-wrap{
+  position: relative;
+  padding-left: 36px;
+  margin-top: 8px;
+}
+.rail-line{
+  position: absolute;
+  left: 14px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--rule);
+}
+.rail-now{
+  position: absolute;
+  left: 6px;
+  width: 18px;
+  height: 2px;
+  background: var(--clay);
+  transition: top 0.4s ease;
+}
+.rail-now::after{
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--clay);
+  box-shadow: 0 0 0 4px rgba(196,106,74,0.18);
+}
+
+.block{
+  position: relative;
+  margin-bottom: 22px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--ink-2);
+  border: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.block::before{
+  content: '';
+  position: absolute;
+  left: -26px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid var(--rule);
+}
+.block.done::before{ background: var(--sage); border-color: var(--sage); }
+.block.active{ border-color: var(--clay-dim); background: #2A211C; }
+.block.active::before{ background: var(--clay); border-color: var(--clay); box-shadow: 0 0 0 4px rgba(196,106,74,0.18); }
+.block.adhoc{ border-style: dashed; }
+
+.block-left{ display:flex; flex-direction:column; gap:2px; min-width: 0; }
+.block-time{ font-size: 12px; color: var(--parchment-dim); }
+.block-time.mono{ font-size: 12px; }
+.block-title{ font-size: 16px; font-weight: 600; }
+.block-sub{ font-size: 12.5px; color: var(--parchment-dim); margin-top: 1px; }
+.block-go{
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--clay);
+  padding: 8px 14px;
+  border: 1px solid var(--clay-dim);
+  border-radius: 20px;
+}
+.block.done .block-go{ color: var(--sage); border-color: var(--sage-dim); }
+.block-check{
+  flex-shrink:0;
+  width: 26px; height:26px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule);
+  display:flex; align-items:center; justify-content:center;
+  font-size: 14px;
+}
+.block.done .block-check{ background: var(--sage); border-color: var(--sage); color: var(--ink); }
+
+.section-label{
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--parchment-dim);
+  margin: 28px 0 14px 0;
+}
+.section-label:first-child{ margin-top: 0; }
+
+.empty-note{
+  color: var(--parchment-dim);
+  font-size: 14px;
+  padding: 10px 16px;
+  border: 1px dashed var(--rule);
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+
+/* ===== Hourly nudge pill ===== */
+.hourly-row{
+  display:flex; align-items:center; justify-content: space-between;
+  background: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-top: 6px;
+  margin-bottom: 28px;
+}
+.hourly-row .label{ font-size: 14px; }
+.hourly-row .label .small{ display:block; font-size: 12px; color: var(--parchment-dim); margin-top:1px; }
+.toggle{
+  width: 44px; height: 26px;
+  border-radius: 14px;
+  background: var(--rule);
+  position: relative;
+  flex-shrink: 0;
+}
+.toggle.on{ background: var(--sage-dim); }
+.toggle .knob{
+  position:absolute; top:3px; left:3px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: var(--parchment);
+  transition: left 0.18s ease;
+}
+.toggle.on .knob{ left: 21px; background: var(--sage); }
+
+/* ===== Bottom nav ===== */
+.bottomnav{
+  position: fixed;
+  bottom: 0; left:0; right:0;
+  max-width: 480px;
+  margin: 0 auto;
+  background: rgba(28,27,25,0.92);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--rule);
+  display:flex;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.navbtn{
+  flex:1;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  padding: 12px 0 10px 0;
+  color: var(--parchment-dim);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.navbtn.on{ color: var(--clay); }
+.navbtn svg{ width:20px; height:20px; }
+
+.fab{
+  position: fixed;
+  right: 20px;
+  bottom: 76px;
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  background: var(--clay);
+  color: var(--ink);
+  font-size: 26px;
+  display:flex; align-items:center; justify-content:center;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+  z-index: 5;
+}
+.fab:active{ transform: scale(0.94); }
+
+/* ===== Player ===== */
+.player{
+  position: fixed;
+  inset: 0;
+  background: var(--ink);
+  z-index: 50;
+  display:none;
+  flex-direction: column;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.player.active{ display:flex; }
+.player-top{
+  display:flex; justify-content: space-between; align-items:center;
+  padding: calc(env(safe-area-inset-top,0px) + 18px) 20px 10px 20px;
+}
+.player-close{ font-size: 22px; color: var(--parchment-dim); padding: 6px; }
+.player-progress{ font-size: 12px; color: var(--parchment-dim); }
+.mono-tag{ font-size: 12px; color: var(--parchment-dim); }
+
+.player-body{
+  flex:1;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  padding: 0 28px 40px 28px;
+  text-align:center;
+}
+.player-step-label{ font-size: 13px; color: var(--clay); text-transform: uppercase; letter-spacing: 0.14em; margin-bottom: 14px; }
+.player-step-title{ font-size: 28px; font-weight: 700; line-height:1.15; margin-bottom: 10px; }
+.player-step-detail{ font-size: 16px; color: var(--parchment-dim); margin-bottom: 14px; }
+.howto-link{
+  font-size: 13.5px;
+  color: var(--clay);
+  text-decoration: none;
+  border: 1px solid var(--clay-dim);
+  border-radius: 16px;
+  padding: 6px 14px;
+  margin-bottom: 24px;
+  display: inline-block;
+}
+
+.timer-ring{
+  position: relative;
+  width: 220px; height: 220px;
+  margin-bottom: 30px;
+  display:flex; align-items:center; justify-content:center;
+}
+.timer-ring svg{ width: 220px; height:220px; transform: rotate(-90deg); position:absolute; }
+.timer-ring circle{ fill:none; stroke-width: 8; }
+.timer-ring .bg{ stroke: var(--ink-3); }
+.timer-ring .fg{ stroke: var(--clay); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.timer-ring .num{ font-size: 44px; font-weight: 700; font-family: 'SF Mono','Menlo',monospace; position: relative; z-index:1; }
+
+.reps-display{ font-size: 64px; font-weight: 800; margin-bottom: 30px; font-family:'SF Mono','Menlo',monospace; }
+
+.player-controls{
+  display:flex; gap: 14px; align-items:center; justify-content:center; width:100%;
+}
+.ctrl-btn{
+  flex:1;
+  max-width: 160px;
+  padding: 16px 0;
+  border-radius: 30px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.ctrl-primary{ background: var(--clay); color: var(--ink); }
+.ctrl-secondary{ background: var(--ink-3); color: var(--parchment); border: 1px solid var(--rule); }
+.player-skip{
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--parchment-dim);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+}
+
+/* ===== Phase player ===== */
+.phase-screen{ display:flex; flex-direction:column; flex:1; padding: 0 20px 30px 20px; width:100%; overflow-y:auto; }
+.phase-header{ margin-bottom: 18px; }
+.phase-title{ font-size: 24px; font-weight: 800; margin-bottom: 4px; }
+.phase-sub{ font-size: 14px; color: var(--parchment-dim); }
+.move-row{
+  display:flex; align-items:center; justify-content: space-between;
+  background: var(--ink-2); border: 1px solid var(--rule);
+  border-radius: 12px; padding: 14px 16px; margin-bottom: 10px;
+  gap: 12px;
+}
+.move-row.done{ border-color: var(--sage-dim); background: #1F2620; }
+.move-left{ min-width:0; }
+.move-title{ font-size: 15.5px; font-weight: 600; }
+.move-detail{ font-size: 13px; color: var(--parchment-dim); margin-top: 2px; }
+.move-howto{ font-size: 12px; color: var(--clay); margin-top: 4px; display:inline-block; text-decoration:none; }
+.move-right{ flex-shrink:0; display:flex; align-items:center; gap:8px; }
+.move-mini-timer{ font-family:'SF Mono','Menlo',monospace; font-size: 14px; color: var(--parchment-dim); min-width: 38px; text-align:right; }
+.move-tap{
+  width: 32px; height: 32px; border-radius: 50%;
+  border: 1.5px solid var(--rule);
+  display:flex; align-items:center; justify-content:center;
+  font-size: 15px; flex-shrink:0;
+}
+.move-row.done .move-tap{ background: var(--sage); border-color: var(--sage); color: var(--ink); }
+
+.phase-footer{
+  margin-top: auto;
+  padding-top: 16px;
+}
+.phase-progress-dots{ display:flex; gap:6px; justify-content:center; margin-bottom: 14px; }
+.phase-dot{ width:7px; height:7px; border-radius:50%; background: var(--rule); }
+.phase-dot.current{ background: var(--clay); width:18px; border-radius:4px; }
+.phase-dot.past{ background: var(--sage); }
+
+/* ===== Pre-start toggle screen ===== */
+.toggle-screen{ display:flex; flex-direction:column; flex:1; padding: 0 20px 30px 20px; width:100%; overflow-y:auto; }
+.toggle-card{
+  background: var(--ink-2); border: 1px solid var(--rule); border-radius: 12px;
+  padding: 14px 16px; margin-bottom: 12px;
+  display:flex; align-items:center; justify-content:space-between; gap: 12px;
+}
+.toggle-card .tc-label{ font-size: 15px; font-weight:600; }
+.toggle-card .tc-sub{ font-size: 12.5px; color: var(--parchment-dim); margin-top:2px; }
+.routine-phases-preview{ font-size: 13px; color: var(--parchment-dim); margin-bottom: 22px; line-height:1.6; }
+
+/* ===== Modal (check-in / add) ===== */
+.modal-backdrop{
+  position: fixed; inset:0;
+  background: rgba(0,0,0,0.55);
+  z-index: 60;
+  display:none;
+  align-items: flex-end;
+}
+.modal-backdrop.active{ display:flex; }
+.modal{
+  background: var(--ink-2);
+  border-radius: 20px 20px 0 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 22px 20px calc(env(safe-area-inset-bottom,0px) + 26px) 20px;
+  max-height: 86vh;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+}
+.modal h2{ font-size: 19px; margin: 0 0 4px 0; }
+.modal .modal-sub{ font-size: 13.5px; color: var(--parchment-dim); margin-bottom: 18px; }
+.field-row{ margin-bottom: 14px; }
+.field-row label{ display:block; font-size: 12.5px; color: var(--parchment-dim); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+.field-row input{ width:100%; }
+.field-grid{ display:flex; gap: 10px; }
+.field-grid .field-row{ flex:1; }
+.chip-row{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 14px; }
+.chip{
+  padding: 8px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--rule);
+  font-size: 13.5px;
+  color: var(--parchment-dim);
+}
+.chip.sel{ border-color: var(--clay-dim); color: var(--clay); background: rgba(196,106,74,0.1); }
+.modal-actions{ display:flex; gap: 10px; margin-top: 18px; }
+.modal-actions button{ flex:1; padding: 14px 0; border-radius: 14px; font-size: 15px; font-weight: 600; }
+.btn-cancel{ background: var(--ink-3); color: var(--parchment-dim); }
+.btn-save{ background: var(--clay); color: var(--ink); }
+
+.upcoming-list{ display:flex; flex-direction:column; gap:8px; margin-bottom: 4px; }
+.upcoming-item{
+  display:flex; justify-content: space-between; align-items:center;
+  background: var(--ink-3); border-radius: 10px; padding: 10px 14px;
+}
+.upcoming-item .t{ font-size:13px; color:var(--parchment-dim); }
+.upcoming-item .n{ font-size: 14.5px; }
+.upcoming-item button{ font-size: 18px; color: var(--parchment-dim); padding:4px 8px; }
+
+.morning-q{ font-size: 15px; margin-bottom: 14px; line-height:1.5; }
+
+.streak-row{ display:flex; gap:8px; margin-top: 4px; }
+.streak-dot{ width:10px; height:10px; border-radius:50%; background: var(--rule); }
+.streak-dot.hit{ background: var(--sage); }
+
+.tiny-link{ font-size: 13px; color: var(--parchment-dim); text-align:center; margin-top:18px; text-decoration: underline; text-decoration-color: var(--rule); }
+
+/* Library view */
+.routine-card{
+  background: var(--ink-2);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.routine-card .rt-title{ font-size: 16px; font-weight: 700; margin-bottom: 2px; }
+.routine-card .rt-meta{ font-size: 12.5px; color: var(--parchment-dim); margin-bottom: 10px; }
+.routine-card .rt-actions{ display:flex; gap: 10px; }
+.routine-card .rt-actions button{ font-size: 13px; color: var(--clay); }
+
+.step-row{
+  display:flex; align-items:center; justify-content:space-between;
+  background: var(--ink-2); border: 1px solid var(--rule);
+  border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+}
+.step-row .sr-left{ display:flex; align-items:center; gap:10px; min-width:0; }
+.step-row .sr-num{ font-size:12px; color:var(--parchment-dim); width:18px; flex-shrink:0; }
+.step-row .sr-title{ font-size:14.5px; font-weight:600; }
+.step-row .sr-detail{ font-size:12.5px; color:var(--parchment-dim); margin-top:1px; }
+.step-row .sr-actions{ display:flex; gap:6px; flex-shrink:0; }
+.step-row .sr-actions button{ font-size:13px; color:var(--parchment-dim); padding:4px 8px; }
+.step-row .sr-actions button.danger{ color: var(--clay); }
+
+.scroll-pad{ height: 30px; }
+
+::-webkit-scrollbar{ display:none; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div class="topbar">
+    <div class="wordmark">Spine</div>
+    <div class="clock mono" id="clockDisplay">--:--</div>
+  </div>
+
+  <!-- TODAY VIEW -->
+  <div class="view active" id="view-today">
+
+    <div class="section-label">Today's blocks</div>
+    <div class="rail-wrap" id="railWrap">
+      <div class="rail-line"></div>
+      <div class="rail-now" id="railNow" style="top:0"></div>
+      <div id="blockList"></div>
+    </div>
+
+    <div class="hourly-row">
+      <div class="label">Hourly nudge
+        <span class="small">Stand · stretch · breathe — 30 sec</span>
+      </div>
+      <div class="toggle on" id="hourlyToggle" onclick="toggleHourly()"><div class="knob"></div></div>
+    </div>
+
+    <div class="section-label">Added today</div>
+    <div id="adhocList"></div>
+    <div class="empty-note" id="adhocEmpty">Nothing logged yet. Tap + to add a meeting or activity.</div>
+
+    <div class="scroll-pad"></div>
+  </div>
+
+  <!-- LIBRARY VIEW -->
+  <div class="view" id="view-library">
+    <div class="section-label">Your routines</div>
+    <div id="routineList"></div>
+    <button class="tiny-link" onclick="openAddRoutine()" style="margin-top:6px;">+ New routine</button>
+    <div class="scroll-pad"></div>
+  </div>
+
+  <!-- ROUTINE DETAIL / STEP EDITOR -->
+  <div class="view" id="view-routine-detail">
+    <button class="tiny-link" onclick="switchView('library')" style="text-align:left; margin:0 0 18px 0;">← All routines</button>
+    <div id="routineDetailHeader" style="margin-bottom:18px;"></div>
+    <div class="section-label">Steps</div>
+    <div id="stepEditorList"></div>
+    <button class="tiny-link" onclick="openAddStep()" style="margin-top:8px;">+ Add step</button>
+    <div class="scroll-pad"></div>
+  </div>
+
+  <!-- PROGRESS VIEW -->
+  <div class="view" id="view-progress">
+    <div class="section-label">This week</div>
+    <div id="weekSummary" style="margin-bottom:24px;"></div>
+    <div class="section-label">Towel method progression</div>
+    <div class="block" style="margin-bottom:14px;">
+      <div class="block-left">
+        <div class="block-title" id="towelWeekLabel">Week 1</div>
+        <div class="block-sub" id="towelDurLabel">Target: 3 min</div>
+      </div>
+      <div class="block-go" onclick="bumpTowelWeek()">Next week →</div>
+    </div>
+    <div class="scroll-pad"></div>
+  </div>
+
+  <div class="fab" id="fabBtn" onclick="openAddAdhoc()">+</div>
+
+  <div class="bottomnav">
+    <button class="navbtn on" data-view="today" onclick="switchView('today')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="17" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>
+      TODAY
+    </button>
+    <button class="navbtn" data-view="library" onclick="switchView('library')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h6v16H4z"/><path d="M14 4h6v16h-6z"/></svg>
+      ROUTINES
+    </button>
+    <button class="navbtn" data-view="progress" onclick="switchView('progress')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17l5-5 4 4 8-8"/></svg>
+      PROGRESS
+    </button>
+  </div>
+</div>
+
+<!-- PLAYER -->
+<div class="player" id="player">
+  <div class="player-top">
+    <button class="player-close" onclick="closePlayer()">✕</button>
+    <div class="player-progress" id="playerProgress">1 / 5</div>
+    <div style="width:22px"></div>
+  </div>
+
+  <!-- TOGGLE SCREEN (shown first for phase-routines with toggles) -->
+  <div class="toggle-screen" id="toggleScreen" style="display:none;">
+    <div class="phase-title" id="toggleScreenTitle" style="margin-bottom:6px;">Pre-Padel Warm-Up</div>
+    <div class="routine-phases-preview" id="togglePhasesPreview"></div>
+    <div id="toggleCardList"></div>
+    <div class="phase-footer">
+      <button class="ctrl-btn ctrl-primary" style="width:100%;" onclick="beginPhaseRoutine()">Start</button>
+    </div>
+  </div>
+
+  <!-- SINGLE-STEP MODE (original spine routines) -->
+  <div class="player-body" id="singleStepBody">
+    <div class="player-step-label" id="stepLabel">WARM-UP</div>
+    <div class="player-step-title" id="stepTitle">Cat-Cow</div>
+    <div class="player-step-detail" id="stepDetail">10 slow reps</div>
+    <a class="howto-link" id="howToLink" href="#" target="_blank" rel="noopener" style="display:none;">How to do this ↗</a>
+
+    <div class="timer-ring" id="timerRingWrap" style="display:none;">
+      <svg viewBox="0 0 220 220">
+        <circle class="bg" cx="110" cy="110" r="98"></circle>
+        <circle class="fg" id="ringFg" cx="110" cy="110" r="98"></circle>
+      </svg>
+      <div class="num mono" id="timerNum">0:30</div>
+    </div>
+
+    <div class="reps-display" id="repsDisplay" style="display:none;">10</div>
+
+    <div class="player-controls">
+      <button class="ctrl-btn ctrl-secondary" id="pauseBtn" onclick="togglePause()">Pause</button>
+      <button class="ctrl-btn ctrl-primary" onclick="nextStep()">Done</button>
+    </div>
+    <button class="player-skip" onclick="nextStep()">Skip this step</button>
+  </div>
+
+  <!-- PHASE MODE (padel routines) — one phase per page, checklist of moves -->
+  <div class="phase-screen" id="phaseScreen" style="display:none;">
+    <div class="phase-header">
+      <div class="phase-title" id="phaseTitle">Get Warm</div>
+      <div class="phase-sub" id="phaseSub">Raise body temperature — 2 min</div>
+    </div>
+    <div id="moveList"></div>
+    <div class="phase-footer">
+      <div class="phase-progress-dots" id="phaseDots"></div>
+      <button class="ctrl-btn ctrl-primary" style="width:100%;" id="phaseNextBtn" onclick="nextPhase()">Next phase →</button>
+    </div>
+  </div>
+</div>
+
+<!-- MORNING CHECK-IN MODAL -->
+<div class="modal-backdrop" id="morningModal">
+  <div class="modal">
+    <h2>Morning check-in</h2>
+    <div class="modal-sub" id="morningDate">Friday, June 26</div>
+    <div class="morning-q">Any meetings or commitments that'll bump into your movement blocks today?</div>
+    <div id="recurringSuggest"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeMorning()">Not now</button>
+      <button class="btn-save" onclick="openAddAdhoc(true)">Add something</button>
+    </div>
+    <button class="tiny-link" onclick="closeMorning()">Looks clear — start my day</button>
+  </div>
+</div>
+
+<!-- ADD AD-HOC MODAL -->
+<div class="modal-backdrop" id="adhocModal">
+  <div class="modal">
+    <h2>Add to today</h2>
+    <div class="modal-sub">Meetings push your blocks; activities are extra movement you're already getting.</div>
+    <div class="chip-row" id="kindChips">
+      <div class="chip sel" data-kind="meeting" onclick="selectKind('meeting')">Meeting</div>
+      <div class="chip" data-kind="activity" onclick="selectKind('activity')">Activity</div>
+    </div>
+    <div class="field-row">
+      <label>Name</label>
+      <input type="text" id="adhocName" placeholder="e.g. Standup, Padel session">
+    </div>
+    <div class="field-grid">
+      <div class="field-row">
+        <label>Start time</label>
+        <input type="time" id="adhocStart">
+      </div>
+      <div class="field-row">
+        <label>Duration (min)</label>
+        <input type="number" id="adhocDur" placeholder="30">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeAdhocModal()">Cancel</button>
+      <button class="btn-save" onclick="saveAdhoc()">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD ROUTINE MODAL -->
+<div class="modal-backdrop" id="routineModal">
+  <div class="modal">
+    <h2>New routine</h2>
+    <div class="modal-sub">Give it a name and a time of day. You can build out steps after saving.</div>
+    <div class="field-row">
+      <label>Routine name</label>
+      <input type="text" id="routineName" placeholder="e.g. Evening wind-down">
+    </div>
+    <div class="field-grid">
+      <div class="field-row">
+        <label>Time</label>
+        <input type="time" id="routineTime">
+      </div>
+      <div class="field-row">
+        <label>Length (min)</label>
+        <input type="number" id="routineLen" placeholder="5">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeAddRoutine()">Cancel</button>
+      <button class="btn-save" onclick="saveRoutine()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD/EDIT STEP MODAL — standardized for every routine -->
+<div class="modal-backdrop" id="stepModal">
+  <div class="modal">
+    <h2 id="stepModalTitle">Add step</h2>
+    <div class="modal-sub">Works the same for any routine — a hold/rest with a countdown, or a move counted in reps.</div>
+    <div class="field-row">
+      <label>Move name</label>
+      <input type="text" id="stepName" placeholder="e.g. Cat-Cow, Wall Sit, Box Breathing">
+    </div>
+    <div class="field-row">
+      <label>Instruction (optional)</label>
+      <input type="text" id="stepDetailInput" placeholder="e.g. Hold 30 sec each side">
+    </div>
+    <div class="chip-row" id="stepTypeChips">
+      <div class="chip sel" data-type="timer" onclick="selectStepType('timer')">Timed hold</div>
+      <div class="chip" data-type="reps" onclick="selectStepType('reps')">Counted reps</div>
+    </div>
+    <div class="field-row" id="stepSecondsRow">
+      <label>Duration (seconds)</label>
+      <input type="number" id="stepSeconds" placeholder="30">
+    </div>
+    <div class="field-row" id="stepCountRow" style="display:none;">
+      <label>Number of reps</label>
+      <input type="number" id="stepCount" placeholder="10">
+    </div>
+    <div class="field-row">
+      <label>How-to reference (optional)</label>
+      <input type="text" id="stepHowTo" placeholder="e.g. wall sit exercise how to">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeStepModal()">Cancel</button>
+      <button class="btn-save" onclick="saveStep()">Save step</button>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

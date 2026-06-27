@@ -1,0 +1,12 @@
+{
+  "name": "Spine — Movement Routine",
+  "short_name": "Spine",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1C1B19",
+  "theme_color": "#1C1B19",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
